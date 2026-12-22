@@ -1,47 +1,97 @@
 # Smart Parking Allocation (CSP / OR-Tools)
 
-Interactive parking simulator that assigns vehicles to spaces with Google OR-Tools CP-SAT: distance, price and priority objectives, EV charger constraints, reservations and emergency preemption, with a Tkinter GUI and SQLite history.
+An interactive parking simulator in Python. Vehicles are assigned to parking
+spots with Google OR-Tools CP-SAT, a Tkinter window shows the lot and accepts
+commands, and SQLite records transactions, allocations, revenue and emergency
+preemptions.
 
-## Results
+The demo lot has 32 spots (4 rows × 8): car, bike, EV and handicap spots,
+4 EV chargers and 4 covered spots.
 
-A headless SQLite/CP-SAT allocation check passes (OR-Tools 9.15.6755, Python 3.13.9).
+## How allocation works
 
-## Tech
+For each allocation request the solver builds a CP-SAT model with one boolean
+variable per allowed vehicle–spot pair.
 
-Python, OR-Tools CP-SAT, Tkinter, SQLite
+Hard constraints:
 
----
+- Each vehicle gets at most one spot; each spot gets at most one vehicle.
+- Spot type must match the vehicle (handicap → handicap spot, bike → bike
+  spot, EV that needs charging → EV spot with a charger, car → car or EV
+  spot, VIP/emergency → any spot).
+- A spot reserved for another vehicle is not offered.
+- At most 4 vehicles that need charging are assigned to charger spots at once
+  (the demo lot has exactly 4 charger spots, so this rarely binds).
 
-# Smart Parking Allocation
+Objective (minimised): distance cost + estimated fee − priority bonus −
+reservation bonus − proximity bonus (VIP/handicap near row 0) − covered-spot
+bonus in rain/storm, plus a large penalty for leaving a vehicle unassigned.
+The priority bonus is the same for every spot, so priority mainly affects
+who gets left unassigned, not which spot a vehicle gets.
 
-An interactive parking simulator that uses Google OR-Tools CP-SAT to assign vehicles to parking spaces. A Tkinter interface displays parking state, and SQLite records transaction history.
+Emergency vehicles are handled before the solver: they take a free row-0
+spot, or preempt the lowest-priority vehicle parked in row 0. If no row-0
+spot can be freed, the emergency vehicle is left unassigned even if other
+rows are free.
 
-## Implemented components
+Fees are `base_price × minutes × vehicle modifier × occupancy multiplier`
+(multiplier 1.0–2.0 as the lot fills). Base prices are 5 (car), 2 (bike),
+7 (EV) and 3 (handicap) per minute, so treat amounts as simulator units, not
+real prices. The departure fee uses actual parked minutes (minimum 1).
 
-- Vehicle and space types, reservations and timed departures.
-- Allocation objectives involving distance, price and vehicle priority.
-- EV charger constraints, weather preferences and emergency preemption logic.
-- A local graphical interface and SQLite transaction records.
+## Run
 
-These describe source-code capabilities; they are not a claim that all scenarios have been validated.
-
-## Local setup
-
-Use a Python environment with Tkinter available. Install OR-Tools:
+Needs Python with Tkinter available (on some systems Tkinter comes from the
+OS, not pip) and a display — there is no headless or CLI-only mode; the
+command interpreter runs inside the GUI window.
 
 ```sh
 python -m pip install -r requirements.txt
-python FAI.py
+python smart_parking.py
 ```
 
-OR-Tools is constrained to the 9.x API used by the solver. A headless SQLite/CP-SAT allocation check passed with OR-Tools 9.15.6755 and Python 3.13.9. The interactive GUI and hardware-independent timing behavior still need a manual session. On some platforms Tkinter is installed through the operating system rather than pip.
+`requirements.txt` pins OR-Tools to the 9.x API (`ortools>=9.10,<10`).
+Running the app creates a local `parking_lot.db` (already gitignored).
 
-## Structure
+Example commands in the GUI command box (`help` lists all):
 
-`FAI.py` contains the data types, SQLite database manager, parking state, allocation solver, command interpreter and GUI. `report1.pdf` and `FAI.pptx` contain supporting project material.
+```
+add V1 car 15m
+add V2 ev charge 30m
+add V3 vip 30m priority=9
+weather rain
+alloc
+status
+reserve S3 V4
+depart V1
+history 20
+```
 
-The demonstration creates a local `parking_lot.db`. Keep personal runtime database files outside version control.
+Vehicle types: `car`, `bike`, `ev`, `handicap`, `emergency`, `vip`.
+Weather: `clear`, `rain`, `storm`. Durations are in minutes; vehicles are
+auto-departed once their duration passes, checked when the GUI refreshes or
+on `alloc`/`status`.
 
-## Validation and next steps
+## Repository structure
 
-Add a screenshot and a sample session using the interpreter's help command. Test incompatible spaces, reservation conflicts, charger limits, emergency preemption, departure fees and reopening the database. Explain the pricing units and distinguish hard constraints from preferences in the solver objective.
+```
+├── smart_parking.py   # everything: types, SQLite manager, lot state,
+│                      # CP-SAT solver, command interpreter, Tkinter GUI
+├── docs/
+│   ├── report.pdf         # project report
+│   └── presentation.pptx  # project presentation
+├── requirements.txt
+└── README.md
+```
+
+## Limitations
+
+- No automated tests in the repo, and no LICENSE file yet.
+- Everything is in one file, and Tkinter is imported at the top, so the
+  solver cannot be imported or tested without Tkinter installed.
+- Reservations have no expiry and can be overwritten; a reserved spot is a
+  bonus in the objective, not a guarantee the vehicle gets that spot.
+- The `requested_arrival`/`requested_departure` time-window fields exist on
+  vehicles but are never set by the GUI or used by the solver.
+- Parking state is not restored on restart: transactions and revenue persist
+  in SQLite, but who is parked where does not.
