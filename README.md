@@ -1,3 +1,17 @@
+# Smart Parking Allocation (CSP / OR-Tools)
+
+Interactive parking simulator that assigns vehicles to spaces with Google OR-Tools CP-SAT: distance, price and priority objectives, EV charger constraints, reservations and emergency preemption, with a Tkinter GUI and SQLite history.
+
+## Results
+
+A headless SQLite/CP-SAT allocation check passes (OR-Tools 9.15.6755, Python 3.13.9).
+
+## Tech
+
+Python, OR-Tools CP-SAT, Tkinter, SQLite
+
+---
+
 # Smart Parking Allocation
 
 An interactive parking simulator that uses Google OR-Tools CP-SAT to assign vehicles to parking spaces. A Tkinter interface displays parking state, and SQLite records transaction history.
